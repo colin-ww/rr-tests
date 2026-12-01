@@ -1,0 +1,5 @@
+engine,identical,same_after_sort,n_type,class
+fastplyr f_count,TRUE,TRUE,integer,data.frame
+collapse fcount,FALSE,TRUE,integer,data.frame
+duckplyr count,TRUE,TRUE,integer,tbl_df
+dplyr count (reference),TRUE,TRUE,integer,data.frame
