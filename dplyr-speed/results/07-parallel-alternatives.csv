@@ -1,0 +1,10 @@
+what,sec,runs,time,workers
+a files: sequential map(),1.025,1,1.02 s,3
+a files: purrr in_parallel(),0.644,1,644 ms,3
+a files: furrr future_map(),0.769,1,769 ms,3
+a files: map() |> futurize(),0.76,1,760 ms,3
+"a files: duckplyr, one query",0.176,1,176 ms,3
+b reps: sequential map(),0.711,1,711 ms,3
+"b reps: purrr in_parallel(), W in ...",17.464,1,17.46 s,3
+"b reps: furrr future_map(), W global",0.914,1,914 ms,3
+"b reps: map() |> futurize(), W global",0.935,1,935 ms,3

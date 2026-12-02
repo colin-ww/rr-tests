@@ -8,6 +8,9 @@ This came out of a chat on 2026-12-01 about whether dplyr and base R are slow, a
 | [02-semantics.R](02-semantics.R) | where the fast paths give a **different answer** from dplyr | [csv](results/02-semantics.csv), [count](results/02-count-identical.csv) |
 | [03-base-mean-median.R](03-base-mean-median.R) | why base `mean()`/`median()` are slower, the accuracy trade-off, base R's own fast paths | [csv](results/03-base-mean-median.csv) |
 | [04-parallel-map.R](04-parallel-map.R) | `purrr::in_parallel()` examples and timings | [csv](results/04-parallel-map.csv) |
+| [05-count-fast-path.R](05-count-fast-path.R) | a fast `count()`/`add_count()` prototype: does it break any `count()` usage? | [identical](results/05-count-identical.csv), [speed](results/05-count-speed.csv) |
+| [06-tools-compare.R](06-tools-compare.R) | the same tasks in dplyr, collapse, the "manip" mask, fastplyr, dtplyr and duckplyr: syntax, tidyselect, answers | [csv](results/06-tools-compare.csv), [dtplyr speed](results/06-dtplyr-speed.csv) |
+| [07-parallel-alternatives.R](07-parallel-alternatives.R) | furrr, futurize and duckplyr vs `purrr::in_parallel()` | [csv](results/07-parallel-alternatives.csv) |
 
 ## Short version
 
@@ -24,8 +27,20 @@ This came out of a chat on 2026-12-01 about whether dplyr and base R are slow, a
 | Why "manip"? | It's one of collapse's keyword groups for `set_collapse(mask = ...)`. `"manip"` makes the data-manipulation verbs (`fsummarise`, `fmutate`, `fgroup_by`, `fselect`, `fsubset` …) answer to their dplyr names. But **the verb is not where the speed comes from**: collapse's own verb with base `mean()` still takes 4.2 s at 1M groups, against 0.19 s with `fmean()` (table 01). You also need `"fast-stat-fun"` (so `mean` becomes `fmean`), and then NA handling changes for the whole session. Worse, `summarise(.by = g)` under the mask silently returns a wrong, ungrouped result (probe 5). **I'd skip masking** in shared code: call `fastplyr::f_*` or `collapse::f*` explicitly where it's hot. | [mask keywords](#collapse-mask-keywords) |
 | How is fastplyr different from collapse? Does it mask automatically? | **No masking**: you call `f_summarise()`, `f_count()` and so on yourself. fastplyr is a *tidyverse-style front end* (tidyselect, `.by`, `across()`, tibbles in and out) built on collapse and cheapr. Inside `f_summarise()` it rewrites `mean()`, `median()`, `sum()`, `n()` and others to collapse's grouped C versions. That's hybrid evaluation again, and it brings the old trade-offs back (probes 1–4). collapse is the engine with its own API (`fmean(x, g)`, `fsummarise()`). | [fastplyr vs collapse](#fastplyr-vs-collapse) |
 | Could base `median()`/`mean()` improve using collapse ideas? Can I open a PR or issue on base R's GitHub? | **`mean()`: no.** It is slower on purpose: it reads the data twice to correct rounding error. Its error was 0, against 7e-07 for `fmean()` on `1e8 + runif(1e7)`. **`median()`: one small, safe win.** Replacing `any(is.na(x))` with `anyNA(x)` makes it 15% faster and allocates 20 MB less on 5M values, with identical results. A quickselect in C (what `fmedian` does) would be around 1.7x faster. **Not GitHub:** R takes bugs and patches through its Bugzilla (account by email) and the r-devel mailing list. | [base R](#3-base-mean-and-median) |
-| Show me parallel map code | Below, and in [04-parallel-map.R](04-parallel-map.R). It's **not on by default**, and the biggest trap is where your data goes. | [parallel map](#4-parallel-map-purrr-in_parallel) |
+| Show me parallel map code | Below, and in [04-parallel-map.R](04-parallel-map.R). It's **not on by default**, and the biggest trap is where your data goes. | [parallel map](#4-parallel-map-purrrin_parallel) |
 | Expand on "the tidyverse team removed a fast path on purpose". Is that the hybrid evaluation below? | Yes, same thing. | [hybrid evaluation](#hybrid-evaluation-the-fast-path-dplyr-removed) |
+
+## Answers, round 3
+
+| you asked | short answer | details |
+|---|---|---|
+| Which of count and friends run no user code (`n()`, `sum`, `n_distinct`, `add_count`, `consecutive_id` …)? Are there dplyr issues or PRs? | **Only the counting verbs:** `count()`, `tally()`, `add_count()` and `add_tally()` without `wt`. dplyr writes the `dplyr::n()` expression itself, so nobody can mask it. Once **you** write `n()`, `n_distinct(x)`, `row_number()` or `cur_group_id()` inside `summarise()`/`mutate()`, they run once per group (6 to 11 s at 1M groups). Speeding those up means recognising the call: a mini hybrid evaluation, safer than for `mean()` because they're dplyr's own functions. `sum()` is base R, so it's full hybrid territory. `consecutive_id()` is already one vctrs call (12 ms) unless you use it per group. **Upstream:** a maintainer opened [dplyr#6806](https://github.com/tidyverse/dplyr/issues/6806) in 2023, "`count()` and `add_count()` could be much faster". It's still open, has no PR, and proposes building on `vctrs::vec_count()`. [#6860](https://github.com/tidyverse/dplyr/pull/6860) (a `count()` shortcut, up to 3x) was closed in Nov 2025 with "I think I'd eventually like something like #6806 instead". | [5](#5-a-fast-count-would-it-break-anything) |
+| Would a vctrs path break `count(var1, var2)`, tidyselect, `any_of()` or `count(var1 == var2)`? | **No.** All of that happens in `group_by()`, which the fast path keeps. Only the per-group `n()` step is replaced. **17 of 17 cases came out `identical()` to dplyr:** computed columns, `pick(any_of())`, `across(starts_with())`, empty factor levels with `.drop = FALSE`, `sort`/`name`, grouped input, plain `data.frame`, 0 rows, and `add_count()`. The one exception is `wt`, which has to stay on the slow path because `wt = x / sum(x)` gives a different answer per group than on the whole column. The prototype is 16 to 24 times faster. | [5](#5-a-fast-count-would-it-break-anything) |
+| What's the difference between collapse, fastplyr, dtplyr and the manip mask? tidyselect? Mask vs `base::mean()`? | See the table and examples. Short version: **dtplyr translates** your dplyr code into data.table code. **The manip mask replaces** dplyr's verbs with collapse's own ones under the same names. **fastplyr is its own `f_*` verbs**, built on collapse. tidyselect helpers (`starts_with()`, `any_of()`) **fail in collapse and under the mask**, and work in fastplyr, dtplyr and duckplyr. dtplyr doesn't accept `where()`. **Mask trap:** with `"fast-stat-fun"` on, even real `dplyr::summarise(m = mean(x))` picks up collapse's `mean` and silently drops NAs, while staying just as slow. `base::mean()` bypasses the mask. | [6](#6-collapse-vs-fastplyr-vs-dtplyr-vs-the-manip-mask) |
+| Has anyone filed an issue about `median()`? | Not that I found; I searched the web, not Bugzilla itself. The idea is from 2006: [Henrik Bengtsson on r-devel](https://stat.ethz.ch/pipermail/r-devel/2006-April/037202.html) proposed a fast `has.na()` to replace `any(is.na(x))` in `median()`. That became `anyNA()` in **R 3.1.0** (NEWS: "a version of any(is.na(.)) which is fast"). R Core (Duncan Murdoch) wanted `anyNA(x)` to always equal `any(is.na(x))`, and it does. But `median.default()` in R 4.6.2 still calls `any(is.na(x))`, so the patch would just finish a 2006 job. | [3](#3-base-mean-and-median) |
+| What does "manip" stand for? Like dtplyr? | **Data manipulation.** It's collapse's label for its group of verb functions (`fselect`, `fsummarise` …). It isn't related to dtplyr: dtplyr is a separate tidyverse package that translates dplyr code to data.table code. | [6](#6-collapse-vs-fastplyr-vs-dtplyr-vs-the-manip-mask) |
+| Is `purrr::in_parallel()` only worth the complexity if the job is really slow? Are furrr, futurize, duckplyr or dtplyr easier? | **Yes**, only for steps that take seconds or more per element. **furrr and futurize are easier:** they find helpers and globals on their own (no `pkg::` rule, no passing things through `...`), and they send a big object **once per worker, not once per element**: 0.9 s vs 17.5 s with a 160 MB matrix. **For many files, duckplyr is fastest:** no map at all, DuckDB reads all 8 files in one multi-threaded query (0.18 s vs 1.0 s sequential, 0.64–0.77 s for any parallel map). dtplyr isn't a parallel map, but data.table uses threads inside its fast operations. | [7](#7-easier-parallel-furrr-futurize-duckplyr) |
+| Explain `as_duckdb_tibble()` | It wraps a data frame so that dplyr verbs on it run in DuckDB. The data stays in R. See [below](#as_duckdb_tibble-in-plain-words). | – |
 
 ## Hybrid evaluation: the fast path dplyr removed
 
@@ -193,11 +208,103 @@ Rules:
 4. Parallel only pays off when each element takes at least about 1 ms (purrr's docs say 100 µs to 1 ms). Reading and cleaning one file per element is the sweet spot.
 5. Results were checked to be identical to the sequential versions.
 
+## 5. A fast count(): would it break anything?
+
+dplyr's own code: `count()` is `group_by(x, ...)` followed by `tally()`, and `tally()` is `summarise(x, n = dplyr::n())`. `add_count()` is the same with `mutate()`. Everything you pass to `count()` is handled by `group_by()`, which is already fast vctrs code. The prototype in [05](05-count-fast-path.R) keeps `group_by()` and only replaces the `n()` step with `vctrs::list_sizes(group_rows(...))`.
+
+The edge cases are in [05-count-identical.csv](results/05-count-identical.csv): all 17 are `identical()` to dplyr.
+
+5M rows, 1M groups:
+
+| what | time |
+|:--|--:|
+| `count(big, g)` | 6.55 s |
+| `count_fast(big, g)` | **273 ms** |
+| `group_by(big, g)` alone | 157 ms |
+| `count(big, g, h)` | 15.58 s |
+| `count_fast(big, g, h)` | **991 ms** |
+| `add_count(big, g)` | 7.39 s |
+| `add_count_fast(big, g)` | **405 ms** |
+| `summarise(n = n(), .by = g)` (you wrote `n()`) | 6.18 s |
+| `summarise(nd = n_distinct(h), .by = g)` | 11.02 s |
+| `mutate(r = row_number(), .by = g)` | 8.29 s |
+| `mutate(id = cur_group_id(), .by = g)` | 6.81 s |
+| `mutate(id = consecutive_id(h))`, ungrouped | 12 ms |
+| one-call equivalents: `collapse::fndistinct(h, g)` / `data.table::rowid(g)` / `vctrs::vec_group_id(g)` | 284 / 118 / 136 ms |
+| side find: `group_size(gb)` | 1.01 s |
+| `vctrs::list_sizes(group_rows(gb))` (same answer) | 80 ms |
+
+**Side find:** `dplyr::group_size()` is `lengths(group_rows(x))`. On vctrs' `list_of` class, `lengths()` dispatches once per element, which makes it 12x slower than `vctrs::list_sizes()`. That's a one-line fix.
+
+## 6. collapse vs fastplyr vs dtplyr vs the manip mask
+
+| | dplyr | collapse | collapse "manip" mask | fastplyr | dtplyr | duckplyr |
+|---|---|---|---|---|---|---|
+| what it is | the reference | own engine and own API | collapse's verbs under dplyr's names | own `f_*` verbs on collapse | **translates** dplyr code into data.table code | runs dplyr verbs in DuckDB |
+| you write | `summarise(df, m = mean(x), .by = g)` | `fsummarise(fgroup_by(df, g), m = fmean(x))` | `df \|> group_by(g) \|> summarise(m = mean(x))` | `f_summarise(df, m = mean(x), .by = g)` | `lazy_dt(df) \|> summarise(m = mean(x), .by = g) \|> as_tibble()` | `as_duckdb_tibble(df) \|> summarise(m = mean(x), .by = g) \|> collect()` |
+| A. NA in a group: `mean()` gives | NA | **dropped** | **dropped** | **dropped** | NA | NA |
+| A. group order | first appearance | sorted | sorted | sorted | **sorted** (`.by` becomes `keyby`) | first appearance with `DUCKPLYR_OUTPUT_ORDER` |
+| B/C. `starts_with()`, `any_of()` | yes | **error** | **error** | yes | yes | yes |
+| D. `across(where(is.numeric), …)` | yes | own syntax: `across(is.numeric, fmean)` | yes | yes | **error: no predicates** | yes |
+| 1M groups, mean (1 thread) | 6.9–8.8 s | 0.19 s | ≈ collapse (same functions, not timed) | 0.21 s | 0.28 s | 0.42 s |
+
+**Mask vs `base::mean()`** (probe E in [06](results/06-tools-compare.csv)):
+
+- With `set_collapse(mask = "fast-stat-fun")`, `mean` *found on the search path* becomes collapse's `fmean()`, so `mean(c(1, NA))` gives 1.
+- `base::mean(c(1, NA))` still gives NA, because `pkg::` skips the search path.
+- The nasty one: real `dplyr::summarise(df, m = mean(x1), .by = g)` also picks up the masked `mean` (dplyr evaluates your code in your environment). NAs are dropped, and it's still the slow per-group path. So a mask set anywhere in a session changes plain dplyr code too.
+
+**What dtplyr writes** (from `show_query()`):
+
+```r
+lazy_dt(df, "df") |> summarise(m = mean(x1), .by = g)  # df[, .(m = mean(x1)), keyby = .(g)]
+lazy_dt(df, "df") |> count(g)                          # df[, .(n = .N), keyby = .(g)]
+```
+
+data.table then applies GForce to plain `mean(x1)`: 0.28 s at 1M groups. A small change like `mean(x / 2)` turns GForce off, and that takes 1.33 s ([06-dtplyr-speed.csv](results/06-dtplyr-speed.csv)).
+
+### as_duckdb_tibble() in plain words
+
+- `as_duckdb_tibble(df)` returns the same data with an extra class, `duckplyr_df`. **The data is not copied into a database.** DuckDB reads your R columns where they are.
+- dplyr verbs on that object (`filter`, `mutate`, `summarise`, joins) don't run in R. They are added to a DuckDB query plan.
+- The query runs when you need the result: `collect()`, printing, `nrow()`, or `df$col`.
+  - The default, `prudence = "lavish"`, runs it automatically whenever you touch the data.
+  - `"stingy"` refuses to; you must call `collect()`. That's useful to stop a 20M-row result landing in R memory by accident.
+  - `"thrifty"` allows up to 1M cells.
+- If DuckDB can't do a step (a function it doesn't know, your own R function), duckplyr **falls back** to running that step with real dplyr in R. So results stay dplyr's, but that step is slow. `DUCKPLYR_FALLBACK_INFO=TRUE` tells you when it happens; `DUCKPLYR_FORCE=TRUE` makes it an error instead.
+- `collect()` (or `as_tibble()`) gives you a normal tibble back.
+- It's different from `library(duckplyr)`, which does this to **every** data frame in the session (see [traps](#traps-found-along-the-way)).
+- `read_parquet_duckdb()` / `read_csv_duckdb()` give you the same kind of object straight from files, without loading them into R first ([7](#7-easier-parallel-furrr-futurize-duckplyr)).
+
+## 7. Easier parallel: furrr, futurize, duckplyr
+
+The same two jobs as [04](#4-parallel-map-purrrin_parallel), with workers started before timing and 3 workers each:
+
+| what | time |
+|:--|--:|
+| 8 parquet files: sequential `map()` | 1.02 s |
+| purrr `in_parallel()` | 644 ms |
+| furrr `future_map(paths, summarise_month)` | 769 ms |
+| `map(paths, summarise_month) \|> futurize()` | 760 ms |
+| **duckplyr: `read_parquet_duckdb(paths)` + one `summarise(.by = c(filename, region))`** | **176 ms** |
+| 100 replicate weights, 160 MB matrix: sequential | 711 ms |
+| purrr `in_parallel()`, matrix passed through `...` | 17.46 s |
+| furrr `future_map()`, matrix as a global | 914 ms |
+| `map() \|> futurize()`, matrix as a global | 935 ms |
+
+All results equal the sequential ones (checked in the script).
+
+What this shows:
+
+- **furrr and futurize** take your normal `map()` code unchanged: `future_map(paths, summarise_month)`, or add `|> futurize()` at the end. They find `summarise_month` and `W` themselves. They also cut `.x` into one chunk per worker and send globals once per chunk, which avoids `in_parallel()`'s per-element copying. Setup is one line: `future::plan(multisession, workers = 3)`.
+- **For "same summary over many files", don't map at all.** DuckDB reads the files in parallel itself and does the summary in the same pass.
+- **Cheap tasks don't get faster in parallel.** The replicate-weights job is fastest sequentially: 0.7 s of work doesn't pay for sending 160 MB to 3 workers.
+
 ## Practical rules for the Zone
 
 - **Up to ~10k groups:** plain dplyr. Don't bother.
 - **ID-like keys (duplicate checks, person-level counts):**
-  - **duckplyr is the safest speed-up:** `duckplyr::as_duckdb_tibble(df)`, plus `Sys.setenv(DUCKPLYR_OUTPUT_ORDER = TRUE)` whenever row order matters.
+  - **duckplyr is the safest speed-up:** `duckplyr::as_duckdb_tibble(df)`, plus `Sys.setenv(DUCKPLYR_OUTPUT_ORDER = "TRUE")` whenever row order matters.
   - Set `DUCKPLYR_FALLBACK_INFO=TRUE` while developing so you see when it falls back to dplyr, or `DUCKPLYR_FORCE=TRUE` to make it fail instead of falling back.
   - Fallback logging writes local logs; `DUCKPLYR_FALLBACK_COLLECT=0` turns that off. Uploading is off unless configured (from `?duckplyr::fallback` and `?duckplyr::config`).
 - **Need it faster still, or no DuckDB:** use `fastplyr::f_*` or `collapse::f*` explicitly in that one step.
@@ -205,6 +312,8 @@ Rules:
   - Check the group order the step returns.
   - Don't reuse a column within the same `f_summarise()` call.
 - **Counting only:** `vctrs::vec_count()`, or `tabulate(vctrs::vec_group_id(...))`. No new dependency, since vctrs comes with dplyr.
+- **Many files, same summary:** `duckplyr::read_parquet_duckdb(paths)` and one query, before reaching for a parallel map.
+- **Parallel map:** only for steps that take seconds per element. Prefer furrr or `|> futurize()` (auto globals, chunked sending) over `purrr::in_parallel()`. Set workers with `parallelly::availableCores() - 1`.
 
 ## Reference
 
@@ -236,14 +345,16 @@ Masking re-attaches collapse at the top of the search path. That means it change
 - **`library(duckplyr)` silently re-routes dplyr for every data frame.** It prints "Overwriting dplyr methods with duckplyr methods" once, and after that plain `summarise()` on a plain `data.frame` runs through DuckDB, so `.by` order changes between runs (probe 7). `duckplyr::methods_restore()` undoes it. In shared or production code, use `duckplyr::as_duckdb_tibble()` on the one table instead.
   - My first benchmark draft attached duckplyr, so its "dplyr" rows were really duckplyr. The scripts here don't attach it. The chat's first-round dplyr numbers came from a script without duckplyr and agree with table 01.
 - **duckplyr row order** isn't kept unless `DUCKPLYR_OUTPUT_ORDER=TRUE`. This is documented in `?duckplyr::config`. It costs about 1.5x at 1M groups (table 01).
+- **`Sys.setenv(A = 0, B = TRUE)` sets B to `"1"`, not `"TRUE"`.** It unlists its arguments into one vector, so `TRUE` becomes 1. duckplyr doesn't read `"1"` as true, so row order was quietly lost in a first run of 06. Pass strings: `Sys.setenv(DUCKPLYR_OUTPUT_ORDER = "TRUE")`.
 - **Licence nuance (correcting the chat):** collapse being GPL stops dplyr from *copying* collapse code into MIT dplyr. It does not stop dplyr from *depending* on collapse: fastplyr is MIT and depends on it. So the reasons dplyr doesn't depend on collapse are semantics and governance, not licence.
 
 ## Upstream ideas (nothing filed)
 
-1. **dplyr:** a vctrs fast path for `count()`, `add_count()` and `tally()`. They evaluate no user code, so it's safe. It would make 1M groups 30 to 45 times faster (7.6 s down to 0.17–0.27 s; table 01). Search dplyr's issues first.
+1. **dplyr:** a fast path for `count()`, `add_count()` and `tally()`. **Already wanted upstream:** [#6806](https://github.com/tidyverse/dplyr/issues/6806), opened by a maintainer in 2023, still open with no PR. [#6860](https://github.com/tidyverse/dplyr/pull/6860) was closed in favour of it. A comment there with the prototype, the 17 edge cases and the 16–24x numbers from [05](#5-a-fast-count-would-it-break-anything), offering a PR, has a real chance.
+5. **dplyr:** `group_size()` uses `lengths()` on a `list_of`, which is 12x slower than `vctrs::list_sizes()` (1.0 s vs 80 ms at 1M groups). A one-line PR. I didn't check whether it's already reported.
 2. **fastplyr:** optimised `mean()`, `median()`, `sum()` and `max()` drop NAs (collapse's `na.rm = TRUE` default), while dplyr returns NA. Explicit `na.rm = FALSE` works, but `?f_summarise` doesn't warn about the default. Either pass `na.rm = FALSE` by default, or document it. I didn't check whether it's already reported.
 3. **collapse:** with `mask = "manip"`, `summarise(.by = g)` silently makes a `.by` column instead of grouping. An error or warning for a `.by` argument would catch dplyr habits. Low priority: masking is opt-in.
-4. **R:** `median.default()`: `anyNA(x)` instead of `any(is.na(x))` (15% faster, 20 MB less). Small and safe; via Bugzilla or r-devel.
+4. **R:** `median.default()`: `anyNA(x)` instead of `any(is.na(x))` (15% faster, 20 MB less). This finishes what the [2006 r-devel thread](https://stat.ethz.ch/pipermail/r-devel/2006-April/037202.html) started: `anyNA()` exists since R 3.1.0 but `median()` never switched. Small and safe; via Bugzilla or r-devel.
 
 ## Sources outside this folder
 
@@ -251,4 +362,7 @@ Masking re-attaches collapse at the top of the search path. That means it change
 - [dplyr 1.0.0 is coming soon (tidyverse blog)](https://www.tidyverse.org/blog/2020/03/dplyr-1-0-0-is-coming-soon)
 - [fastplyr README (CRAN)](https://ftp.fau.de/cran/web/packages/fastplyr/readme/README.html)
 - [R bug reporting](https://r-project.org/bugs.html), [R Development Guide: lifecycle of a patch](https://contributor.r-project.org/rdevguide/chapters/lifecycle_of_a_patch.html)
-- Installed NEWS files and help pages of dplyr, purrr, collapse, fastplyr and duckplyr (versions in [results/versions.md](results/versions.md))
+- [dplyr#6806](https://github.com/tidyverse/dplyr/issues/6806) (count/add_count could be much faster), [dplyr#6860](https://github.com/tidyverse/dplyr/pull/6860) (count shortcut, closed)
+- [r-devel, April 2006: "Suggestions to speed up median() and has.na()"](https://stat.ethz.ch/pipermail/r-devel/2006-April/037202.html)
+- R's own NEWS (`anyNA()` new in 3.1.0)
+- Installed NEWS files and help pages of dplyr, purrr, collapse, fastplyr, dtplyr, duckplyr and futurize (versions in [results/versions.md](results/versions.md))
