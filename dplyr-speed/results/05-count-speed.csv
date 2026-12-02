@@ -1,0 +1,18 @@
+what,sec,runs,time
+"count(big, g)",6.553,1,6.55 s
+"count_fast(big, g)",0.273,3,273 ms
+"group_by(big, g) alone",0.157,3,157 ms
+"count(big, g, h)",15.581,1,15.58 s
+"count_fast(big, g, h)",0.991,3,991 ms
+"add_count(big, g)",7.395,1,7.39 s
+"add_count_fast(big, g)",0.405,3,405 ms
+"summarise(n = n(), .by = g)",6.178,1,6.18 s
+"summarise(nd = n_distinct(h), .by = g)",11.015,1,11.02 s
+"mutate(r = row_number(), .by = g)",8.286,1,8.29 s
+"mutate(id = cur_group_id(), .by = g)",6.812,1,6.81 s
+mutate(id = consecutive_id(h))  ungrouped,0.012,3,12 ms
+"collapse::fndistinct(h, g)",0.284,3,284 ms
+data.table::rowid(g),0.118,3,118 ms
+vctrs::vec_group_id(g),0.136,3,136 ms
+group_size(gb)  (dplyr),1.006,3,1.01 s
+vctrs::list_sizes(group_rows(gb)),0.08,3,80 ms

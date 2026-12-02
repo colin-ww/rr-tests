@@ -1,0 +1,19 @@
+part,what,sec,runs,mem_MB,time,data,error
+"1 speed, 5M doubles",mean(x),0.02,7,0,20 ms,NA,NA
+"1 speed, 5M doubles",sum(x) / length(x),0.009,7,0,9 ms,NA,NA
+"1 speed, 5M doubles",collapse::fmean(x),0.005,7,0,5 ms,NA,NA
+"1 speed, 5M doubles",median(x),0.109,7,80,109 ms,NA,NA
+"1 speed, 5M doubles",collapse::fmedian(x),0.066,7,0,66 ms,NA,NA
+"1 speed, 5M doubles",step: any(is.na(x)),0.018,7,20,18 ms,NA,NA
+"1 speed, 5M doubles","step: anyNA(x) (same answer, no alloc)",0.006,7,0,6 ms,NA,NA
+"1 speed, 5M doubles","step: sort(x, partial = half + 0:1)",0.088,7,60,88 ms,NA,NA
+"1 speed, 5M doubles",median(x) with anyNA() instead,0.093,7,60,93 ms,NA,NA
+2 accuracy (error vs truth),mean(),NA,NA,NA,NA,"rep(0.1, 1e7)",0
+2 accuracy (error vs truth),sum() / length(),NA,NA,NA,NA,"rep(0.1, 1e7)",8.7e-15
+2 accuracy (error vs truth),collapse::fmean(),NA,NA,NA,NA,"rep(0.1, 1e7)",4.03e-12
+2 accuracy (error vs truth),mean(),NA,NA,NA,NA,1e8 + runif(1e7),0
+2 accuracy (error vs truth),sum() / length(),NA,NA,NA,NA,1e8 + runif(1e7),0
+2 accuracy (error vs truth),collapse::fmean(),NA,NA,NA,NA,1e8 + runif(1e7),6.85e-7
+"3 grouped mean, 1M groups","tapply(x, g, mean) (split-apply)",6.121,1,NA,6.12 s,NA,NA
+"3 grouped mean, 1M groups","rowsum(x, g) / tabulate(g) (base, C)",0.714,3,NA,714 ms,NA,NA
+"3 grouped mean, 1M groups","collapse::fmean(x, g)",0.192,3,NA,192 ms,NA,NA

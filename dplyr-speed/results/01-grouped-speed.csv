@@ -1,0 +1,67 @@
+task,engine,groups,sec,runs
+mean,dplyr,10,0.166,3
+mean,fastplyr,10,0.064,3
+mean,collapse (fmean),10,0.064,3
+mean,collapse verb + base mean,10,0.106,3
+mean,data.table (GForce),10,0.175,3
+mean,data.table (GForce off),10,0.09,3
+mean,duckplyr,10,0.091,3
+mean,duckplyr (OUTPUT_ORDER),10,0.121,3
+median,dplyr,10,0.271,3
+median,fastplyr,10,0.153,3
+median,collapse (fmedian),10,0.138,3
+median,collapse verb + base median,10,0.226,3
+median,data.table (GForce),10,0.214,3
+median,data.table (GForce off),10,0.205,3
+median,duckplyr,10,0.254,3
+count,dplyr,10,0.049,3
+count,fastplyr,10,0.058,3
+count,collapse (fcount),10,0.028,3
+count,data.table (.N),10,0.123,3
+count,duckplyr,10,0.054,3
+count,vctrs::vec_count,10,0.072,3
+count,base tabulate(vec_group_id),10,0.076,3
+mean,dplyr,1000,0.16,3
+mean,fastplyr,1000,0.09,3
+mean,collapse (fmean),1000,0.09,3
+mean,collapse verb + base mean,1000,0.126,3
+mean,data.table (GForce),1000,0.15,3
+mean,data.table (GForce off),1000,0.107,3
+mean,duckplyr,1000,0.097,3
+mean,duckplyr (OUTPUT_ORDER),1000,0.126,3
+median,dplyr,1000,0.28,3
+median,fastplyr,1000,0.178,3
+median,collapse (fmedian),1000,0.174,3
+median,collapse verb + base median,1000,0.266,3
+median,data.table (GForce),1000,0.269,3
+median,data.table (GForce off),1000,0.209,3
+median,duckplyr,1000,0.296,3
+count,dplyr,1000,0.055,3
+count,fastplyr,1000,0.09,3
+count,collapse (fcount),1000,0.018,3
+count,data.table (.N),1000,0.127,3
+count,duckplyr,1000,0.058,3
+count,vctrs::vec_count,1000,0.076,3
+count,base tabulate(vec_group_id),1000,0.062,3
+mean,dplyr,1000000,8.772,1
+mean,fastplyr,1000000,0.209,3
+mean,collapse (fmean),1000000,0.187,3
+mean,collapse verb + base mean,1000000,4.164,1
+mean,data.table (GForce),1000000,0.377,3
+mean,data.table (GForce off),1000000,4.573,1
+mean,duckplyr,1000000,0.417,3
+mean,duckplyr (OUTPUT_ORDER),1000000,0.609,3
+median,dplyr,1000000,25.611,1
+median,fastplyr,1000000,0.342,3
+median,collapse (fmedian),1000000,0.296,3
+median,collapse verb + base median,1000000,21.488,1
+median,data.table (GForce),1000000,0.532,3
+median,data.table (GForce off),1000000,20.018,1
+median,duckplyr,1000000,1.284,3
+count,dplyr,1000000,7.644,1
+count,fastplyr,1000000,0.154,3
+count,collapse (fcount),1000000,0.109,3
+count,data.table (.N),1000000,0.341,3
+count,duckplyr,1000000,0.312,3
+count,vctrs::vec_count,1000000,0.268,3
+count,base tabulate(vec_group_id),1000000,0.167,3

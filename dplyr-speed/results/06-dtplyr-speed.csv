@@ -1,0 +1,6 @@
+what,sec,runs,time
+dplyr mean .by,7.084,1,7.08 s
+dtplyr mean .by,0.315,3,315 ms
+dtplyr mean group_by,0.312,3,312 ms
+dtplyr count,0.261,3,261 ms
+"dtplyr mean, x / 2 inside",1.284,3,1.28 s

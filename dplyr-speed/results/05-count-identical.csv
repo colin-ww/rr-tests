@@ -1,0 +1,18 @@
+case,identical
+count(df),TRUE
+"count(df, a)",TRUE
+"count(df, a, b)",TRUE
+"count(df, a == 'a')  computed column",TRUE
+"count(df, big = b > 2, a)",TRUE
+"count(df, pick(any_of(keep)))",TRUE
+"count(df, across(starts_with('a')))",TRUE
+"count(df, f)  factor, empty level",TRUE
+"count(df, f, .drop = FALSE)",TRUE
+"count(df, a, sort = TRUE, name = 'k')",TRUE
+"count(df, a, wt = w)  (falls back)",TRUE
+grouped df: group_by(a) |> count(b),TRUE
+plain data.frame in,TRUE
+0-row input,TRUE
+"add_count(df, a, b)",TRUE
+"add_count(df, a == 'a', name = 'k')",TRUE
+grouped: group_by(a) |> add_count(b),TRUE

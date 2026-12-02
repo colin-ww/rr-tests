@@ -1,0 +1,31 @@
+task,tool,result
+A. mean of x1 by g,dplyr,"g=3,1,2  m=2,NA,4"
+A. mean of x1 by g,collapse,"g=1,2,3  m=5,4,2"
+A. mean of x1 by g,collapse manip mask,"g=1,2,3  m=5,4,2"
+A. mean of x1 by g,fastplyr,"g=1,2,3  m=5,4,2"
+A. mean of x1 by g,dtplyr,"g=1,2,3  m=NA,4,2"
+A. mean of x1 by g,duckplyr,"g=3,1,2  m=2,NA,4"
+B. select(starts_with('x')),dplyr,"x1=1,NA,3,4,5  x2=10,20,30,40,50"
+B. select(starts_with('x')),collapse fselect,"ERROR: `starts_with()` must be used within a *selecting* function.
+ℹ See <https://tidys..."
+B. select(starts_with('x')),collapse manip mask,"ERROR: `starts_with()` must be used within a *selecting* function.
+ℹ See <https://tidys..."
+B. select(starts_with('x')),fastplyr,"x1=1,NA,3,4,5  x2=10,20,30,40,50"
+B. select(starts_with('x')),dtplyr,"x1=1,NA,3,4,5  x2=10,20,30,40,50"
+B. select(starts_with('x')),duckplyr,"x1=1,NA,3,4,5  x2=10,20,30,40,50"
+"C. select(any_of(c('x1','zz')))",dplyr,"x1=1,NA,3,4,5"
+"C. select(any_of(c('x1','zz')))",collapse fselect,"ERROR: `any_of()` must be used within a *selecting* function.
+ℹ See <https://tidyselect..."
+"C. select(any_of(c('x1','zz')))",fastplyr,"x1=1,NA,3,4,5"
+"C. select(any_of(c('x1','zz')))",dtplyr,"x1=1,NA,3,4,5"
+"D. across(where(is.numeric), mean) by g",dplyr,"g=3,1,2  x1=2,5,4  x2=20,35,40"
+"D. across(where(is.numeric), mean) by g",collapse,"g=1,2,3  x1=5,4,2  x2=35,40,20"
+"D. across(where(is.numeric), mean) by g",collapse manip mask,"g=1,2,3  x1=5,4,2  x2=35,40,20"
+"D. across(where(is.numeric), mean) by g",fastplyr,"g=1,2,3  x1=5,4,2  x2=35,40,20"
+"D. across(where(is.numeric), mean) by g",dtplyr,ERROR: This tidyselect interface doesn't support predicates.
+"D. across(where(is.numeric), mean) by g",duckplyr,"g=3,1,2  x1=2,5,4  x2=20,35,40"
+"E. mean(c(1, NA)) at top level",no mask,r=NA
+"E. mean(c(1, NA)) at top level",fast-stat-fun mask,r=1
+"E. mean(c(1, NA)) at top level",mask + base::mean(),r=NA
+"E. dplyr::summarise(m = mean(x1), .by = g)",no mask,"g=3,1,2  m=2,NA,4"
+"E. dplyr::summarise(m = mean(x1), .by = g)",fast-stat-fun mask,"g=3,1,2  m=2,5,4"
